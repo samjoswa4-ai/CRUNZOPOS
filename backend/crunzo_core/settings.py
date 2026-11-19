@@ -37,7 +37,11 @@ INSTALLED_APPS = [
     'corsheaders',
 
     # Local CRUNZO apps (Scaffolded in apps/)
+    'apps.authentication',
 ]
+
+# Custom User Model configuration
+AUTH_USER_MODEL = 'authentication.CustomUser'
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # Must be before CommonMiddleware
