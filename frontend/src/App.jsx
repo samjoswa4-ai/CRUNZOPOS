@@ -82,11 +82,10 @@ function SystemHealthPage() {
 
           {healthStatus && (
             <div
-              className={`p-4 rounded-md text-sm border ${
-                healthStatus.success
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
+              className={`p-4 rounded-md text-sm border ${healthStatus.success
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
             >
               {healthStatus.success ? (
                 <div>

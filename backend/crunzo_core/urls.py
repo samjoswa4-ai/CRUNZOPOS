@@ -14,11 +14,12 @@ def health_check(request):
         "status": "ok",
         "service": "CRUNZO Business API",
         "database_configured": "PostgreSQL",
-        "phase": "Phase 2 - Authentication & Staff Roles"
+        "phase": "Phase 3 - Core Restaurant Domain & Financial Engine"
     })
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/health/', health_check, name='health-check'),
     path('api/auth/', include('apps.authentication.urls')),
+    path('api/', include('apps.business.urls')),
 ]

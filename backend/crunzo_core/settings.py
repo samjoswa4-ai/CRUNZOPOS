@@ -39,6 +39,7 @@ INSTALLED_APPS = [
 
     # Local CRUNZO apps (Scaffolded in apps/)
     'apps.authentication',
+    'apps.business',
 ]
 
 # Custom User Model configuration
