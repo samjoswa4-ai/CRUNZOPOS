@@ -1,9 +1,34 @@
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
 import { useState } from 'react'
+import { AuthProvider, useAuth } from './context/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import RoleRoute from './components/RoleRoute'
+import Login from './pages/Login'
+import AdminDashboard from './pages/AdminDashboard'
+import StaffPos from './pages/StaffPos'
 import api from './services/api'
-import { Activity, Server, ShieldCheck, Database, Layers } from 'lucide-react'
+import { Loader2, Activity, ShieldCheck, ArrowLeft } from 'lucide-react'
 
-function HomePage() {
+function RootRedirect() {
+  const { user, isAuthenticated, isLoading } = useAuth()
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-600">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600 mb-2" />
+        <p className="text-sm font-medium">Initializing CRUNZO Session...</p>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />
+  }
+
+  return <Navigate to={user?.role === 'ADMIN' ? '/admin' : '/pos'} replace />
+}
+
+function SystemHealthPage() {
   const [healthStatus, setHealthStatus] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -28,59 +53,23 @@ function HomePage() {
       <header className="max-w-4xl mx-auto w-full border-b border-slate-200 pb-4 mb-8 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800">
-            CRUNZO Business App
+            CRUNZO System Health
           </h1>
-          <p className="text-sm text-slate-500">Phase 1: Foundation & Architecture Setup</p>
+          <p className="text-sm text-slate-500">Diagnostic &amp; Connectivity Test</p>
         </div>
-        <nav className="flex gap-4 text-sm font-medium">
-          <Link to="/" className="text-blue-600 hover:text-blue-800">Home</Link>
-          <Link to="/about" className="text-slate-600 hover:text-slate-900">Architecture</Link>
-        </nav>
+        <Link to="/" className="text-sm font-medium text-blue-600 hover:text-blue-800 flex items-center gap-1">
+          <ArrowLeft className="w-4 h-4" /> Back
+        </Link>
       </header>
 
       <main className="max-w-4xl mx-auto w-full space-y-6 flex-grow">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <Layers className="w-5 h-5 text-blue-600" />
-              <h2 className="font-semibold text-slate-800">Frontend</h2>
-            </div>
-            <p className="text-xs text-slate-500">React + Vite + Tailwind CSS + React Router</p>
-            <span className="inline-block mt-3 px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800">
-              Active & Verified
-            </span>
-          </div>
-
-          <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <Server className="w-5 h-5 text-indigo-600" />
-              <h2 className="font-semibold text-slate-800">Backend API</h2>
-            </div>
-            <p className="text-xs text-slate-500">Django + DRF + CORS Headers + JWT</p>
-            <span className="inline-block mt-3 px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700">
-              Configured
-            </span>
-          </div>
-
-          <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-xs">
-            <div className="flex items-center gap-3 mb-2">
-              <Database className="w-5 h-5 text-amber-600" />
-              <h2 className="font-semibold text-slate-800">Database</h2>
-            </div>
-            <p className="text-xs text-slate-500">PostgreSQL Engine</p>
-            <span className="inline-block mt-3 px-2 py-0.5 text-xs font-medium rounded-full bg-amber-100 text-amber-800">
-              Awaiting Connection
-            </span>
-          </div>
-        </div>
-
         <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-xs space-y-4">
           <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
             <Activity className="w-5 h-5 text-blue-600" />
             Backend Connectivity Test
           </h2>
           <p className="text-sm text-slate-600">
-            Click the button below to test frontend-to-backend communication via the centralized Axios service.
+            Verify backend connection status and database engine response.
           </p>
 
           <button
@@ -117,22 +106,8 @@ function HomePage() {
       </main>
 
       <footer className="max-w-4xl mx-auto w-full pt-8 text-xs text-slate-400 text-center">
-        CRUNZO Business Management System &copy; 2026. Built with React & Django.
+        CRUNZO Business Management System &copy; 2026.
       </footer>
-    </div>
-  )
-}
-
-function AboutPage() {
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
-      <div className="max-w-4xl mx-auto bg-white p-6 rounded-lg border border-slate-200 shadow-xs space-y-4">
-        <Link to="/" className="text-sm text-blue-600 hover:underline">&larr; Back to Dashboard</Link>
-        <h1 className="text-2xl font-bold text-slate-800">System Architecture</h1>
-        <p className="text-slate-600 text-sm leading-relaxed">
-          The CRUNZO Web App uses a decoupled architecture. The React frontend interacts with the Django backend purely through secure REST APIs. Historical prices and costs are preserved on every order line item, preventing price drift.
-        </p>
-      </div>
     </div>
   )
 }
@@ -140,10 +115,32 @@ function AboutPage() {
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/about" element={<AboutPage />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          {/* Root Redirect based on authentication state */}
+          <Route path="/" element={<RootRedirect />} />
+
+          {/* Public Routes */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/health" element={<SystemHealthPage />} />
+
+          {/* Protected Routes (Authentication Required) */}
+          <Route element={<ProtectedRoute />}>
+            {/* Staff Allowed Routes (STAFF and ADMIN) */}
+            <Route element={<RoleRoute allowedRoles={['STAFF', 'ADMIN']} />}>
+              <Route path="/pos" element={<StaffPos />} />
+            </Route>
+
+            {/* Admin Only Routes (ADMIN) */}
+            <Route element={<RoleRoute allowedRoles={['ADMIN']} />}>
+              <Route path="/admin" element={<AdminDashboard />} />
+            </Route>
+          </Route>
+
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
