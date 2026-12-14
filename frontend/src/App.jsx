@@ -25,7 +25,8 @@ function RootRedirect() {
     return <Navigate to="/login" replace />
   }
 
-  return <Navigate to={user?.role === 'ADMIN' ? '/admin' : '/pos'} replace />
+  const isAdmin = Boolean(user?.is_admin || user?.role === 'ADMIN')
+  return <Navigate to={isAdmin ? '/admin' : '/pos'} replace />
 }
 
 function SystemHealthPage() {
@@ -133,6 +134,7 @@ export default function App() {
             {/* Admin Only Routes (ADMIN) */}
             <Route element={<RoleRoute allowedRoles={['ADMIN']} />}>
               <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/*" element={<AdminDashboard />} />
             </Route>
           </Route>
 

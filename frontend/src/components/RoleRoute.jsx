@@ -24,11 +24,12 @@ export default function RoleRoute({ allowedRoles = [] }) {
     return <Navigate to="/login" replace />
   }
 
-  // If specific roles are required and user's role is not included
-  if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
-    // Route user to their designated authorized interface
-    const defaultRoute = user.role === 'ADMIN' ? '/admin' : '/pos'
-    return <Navigate to={defaultRoute} replace />
+  // If specific roles are required and user's effective role is not permitted
+  const isAdmin = Boolean(user.is_admin || user.role === 'ADMIN')
+  const effectiveRole = isAdmin ? 'ADMIN' : user.role
+  if (allowedRoles.length > 0 && !allowedRoles.includes(effectiveRole)) {
+    // Route user directly to their designated authorized portal
+    return <Navigate to={isAdmin ? '/admin' : '/pos'} replace />
   }
 
   return <Outlet />

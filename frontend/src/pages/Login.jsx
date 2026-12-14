@@ -13,11 +13,18 @@ export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
 
+  const getDefaultRoute = (targetUser, fromPath) => {
+    const isAdmin = Boolean(targetUser?.is_admin || targetUser?.role === 'ADMIN')
+    if (isAdmin) {
+      return fromPath === '/pos' ? '/pos' : '/admin'
+    }
+    return '/pos'
+  }
+
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && user) {
-      const destination = location.state?.from?.pathname || (user.role === 'ADMIN' ? '/admin' : '/pos')
-      navigate(destination, { replace: true })
+      navigate(getDefaultRoute(user, location.state?.from?.pathname), { replace: true })
     }
   }, [isAuthenticated, user, navigate, location])
 
@@ -31,8 +38,7 @@ export default function Login() {
       if (!res.success) {
         setError(res.message)
       } else {
-        const destination = location.state?.from?.pathname || (res.user.role === 'ADMIN' ? '/admin' : '/pos')
-        navigate(destination, { replace: true })
+        navigate(getDefaultRoute(res.user, location.state?.from?.pathname), { replace: true })
       }
     } catch {
       setError('An unexpected error occurred during login. Please try again.')
