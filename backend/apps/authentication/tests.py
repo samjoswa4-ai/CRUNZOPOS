@@ -1,7 +1,13 @@
-from django.test import TestCase
+import os
+from io import StringIO
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
-from rest_framework.test import APIClient
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
 from rest_framework import status
+from rest_framework.test import APIClient
 
 User = get_user_model()
 
@@ -144,3 +150,88 @@ class AuthenticationAPITests(TestCase):
         profile_res = self.client.get('/api/auth/profile/')
 
         self.assertEqual(profile_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class CreateInitialAdminCommandTests(TestCase):
+    def test_skips_when_env_vars_missing(self):
+        out = StringIO()
+        with patch.dict(os.environ, {'ADMIN_EMAIL': '', 'ADMIN_PASSWORD': ''}):
+            call_command('create_initial_admin', stdout=out)
+
+        self.assertEqual(User.objects.count(), 0)
+        self.assertIn('skipping initial Admin creation', out.getvalue())
+
+    def test_creates_first_admin_and_is_idempotent(self):
+        out_first = StringIO()
+        password = 'CrunzoOwner#2026!'
+        with patch.dict(
+            os.environ,
+            {
+                'ADMIN_EMAIL': 'owner@crunzo.com',
+                'ADMIN_PASSWORD': password,
+                'ADMIN_FULL_NAME': 'CRUNZO Owner',
+            },
+        ):
+            call_command('create_initial_admin', stdout=out_first)
+
+        self.assertEqual(User.objects.count(), 1)
+        admin = User.objects.get(email='owner@crunzo.com')
+        self.assertEqual(admin.full_name, 'CRUNZO Owner')
+        self.assertEqual(admin.role, User.Role.ADMIN)
+        self.assertTrue(admin.is_staff)
+        self.assertTrue(admin.is_superuser)
+        self.assertTrue(admin.is_active)
+        self.assertTrue(admin.check_password(password))
+        self.assertNotIn(password, out_first.getvalue())
+
+        # Second run with different credentials must NOT create or modify existing Admin
+        out_second = StringIO()
+        with patch.dict(
+            os.environ,
+            {
+                'ADMIN_EMAIL': 'second@crunzo.com',
+                'ADMIN_PASSWORD': 'AnotherStrong#2026!',
+            },
+        ):
+            call_command('create_initial_admin', stdout=out_second)
+
+        self.assertEqual(User.objects.count(), 1)
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password(password))
+        self.assertIn('already exists', out_second.getvalue())
+
+    def test_preserves_existing_staff_user_with_same_email(self):
+        staff = User.objects.create_user(
+            email='existing@crunzo.com',
+            password='StaffExisting#2026!',
+            full_name='Existing Staff',
+            role=User.Role.STAFF,
+        )
+        out = StringIO()
+        with patch.dict(
+            os.environ,
+            {
+                'ADMIN_EMAIL': 'existing@crunzo.com',
+                'ADMIN_PASSWORD': 'NewAttempt#2026!',
+            },
+        ):
+            call_command('create_initial_admin', stdout=out)
+
+        staff.refresh_from_db()
+        self.assertEqual(staff.role, User.Role.STAFF)
+        self.assertFalse(staff.is_superuser)
+        self.assertTrue(staff.check_password('StaffExisting#2026!'))
+        self.assertIn('already exists', out.getvalue())
+
+    def test_rejects_weak_password_without_creating_user(self):
+        with patch.dict(
+            os.environ,
+            {
+                'ADMIN_EMAIL': 'owner@crunzo.com',
+                'ADMIN_PASSWORD': '123',
+            },
+        ):
+            with self.assertRaises(CommandError):
+                call_command('create_initial_admin')
+
+        self.assertEqual(User.objects.count(), 0)
