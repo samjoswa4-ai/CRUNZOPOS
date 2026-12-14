@@ -52,7 +52,7 @@ class GoogleSheetsService:
 
     def has_apps_script(self):
         """Returns True only if BOTH Apps Script Web App URL and Secret are non-empty strings."""
-        url = (self.apps_script_url or '').strip()
+        url = (self.apps_script_url or '').strip().strip('"').strip("'")
         secret = (self.apps_script_secret or '').strip()
         return bool(url.startswith('http') and secret)
 
@@ -90,7 +90,7 @@ class GoogleSheetsService:
 
         import requests
 
-        url = self.apps_script_url.strip()
+        url = self.apps_script_url.strip().strip('"').strip("'")
         secret = self.apps_script_secret.strip()
         payload = {
             "action": "ping",
@@ -292,7 +292,7 @@ class GoogleSheetsService:
 
         import requests
 
-        url = self.apps_script_url.strip()
+        url = self.apps_script_url.strip().strip('"').strip("'")
         secret = self.apps_script_secret.strip()
         payload = {
             "action": "sync",

@@ -118,7 +118,7 @@ class AppsScriptPingView(views.APIView):
             return Response({
                 "success": False,
                 "provider": "simulation",
-                "error": "No cloud provider configured. Configure either Google Service Account or Google Apps Script (URL and Secret) in .env."
+                "error": "No cloud provider configured. Set GOOGLE_APPS_SCRIPT_URL and GOOGLE_APPS_SCRIPT_SECRET (or Google Service Account credentials) in environment variables."
             }, status=status.HTTP_400_BAD_REQUEST)
 
 

@@ -163,7 +163,7 @@ export default function AdminDashboard() {
     } catch (err) {
       setSyncFeedback({
         type: 'error',
-        message: err.response?.data?.message || err.message || `Failed to sync ${label}.`
+        message: err.data?.message || err.response?.data?.message || err.message || `Failed to sync ${label}.`
       })
     } finally {
       setIsSyncing(false)
@@ -191,7 +191,7 @@ export default function AdminDashboard() {
     } catch (err) {
       setSyncFeedback({
         type: 'error',
-        message: `Connection Test Failed: ${err.response?.data?.error || err.message}`
+        message: `Connection Test Failed: ${err.data?.error || err.response?.data?.error || err.message}`
       })
     } finally {
       setIsTestingConnection(false)
