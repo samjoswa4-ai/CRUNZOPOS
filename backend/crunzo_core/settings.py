@@ -162,14 +162,18 @@ SIMPLE_JWT = {
 }
 
 # CORS & CSRF Configuration for React Frontend & Capacitor Android APK
-cors_origins_raw = os.getenv(
-    'CORS_ALLOWED_ORIGINS',
-    'http://localhost:5173,http://127.0.0.1:5173,https://localhost,http://localhost,capacitor://localhost'
+cors_origins_raw = (
+    os.getenv('CORS_ALLOWED_ORIGINS')
+    or 'http://localhost:5173,http://127.0.0.1:5173,https://localhost,http://localhost,capacitor://localhost,https://crunzo-frontend.vercel.app'
 )
-CORS_ALLOWED_ORIGINS = [origin.strip() for origin in cors_origins_raw.split(',') if origin.strip()]
+CORS_ALLOWED_ORIGINS = [
+    origin.strip().rstrip('/') for origin in cors_origins_raw.split(',') if origin.strip()
+]
 
 csrf_origins_raw = os.getenv('CSRF_TRUSTED_ORIGINS', '')
-CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in csrf_origins_raw.split(',') if origin.strip()]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip().rstrip('/') for origin in csrf_origins_raw.split(',') if origin.strip()
+]
 
 # Production Security Enhancements (Active when DEBUG is False)
 if not DEBUG:
