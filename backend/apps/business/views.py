@@ -6,13 +6,16 @@ from django.utils import timezone
 from datetime import datetime, date
 from decimal import Decimal
 
-from .models import MenuItem, Order, OrderItem, Expense
+from .models import MenuItem, Order, OrderItem, Expense, DailyClosing
 from .serializers import (
     MenuItemSerializer,
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderStatusUpdateSerializer,
     ExpenseSerializer,
+    DailyClosingSerializer,
+    DailyClosingCreateSerializer,
+    compute_daily_closing_metrics,
 )
 from .permissions import IsAdminRole, IsAdminOrReadOnly
 
@@ -361,3 +364,105 @@ class SummaryReportView(views.APIView):
             },
             "timeline": sorted(daily_map.values(), key=lambda x: x['date'])
         }, status=status.HTTP_200_OK)
+
+
+class DailyClosingPreviewView(views.APIView):
+    """
+    GET /api/closings/summary/?date=YYYY-MM-DD
+    Returns live delivered sales, Cash/UPI breakdown, expenses, net profit,
+    suggested opening cash (from prior confirmed closing), and closing status.
+    Restricted to ADMIN role.
+    """
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        date_param = request.query_params.get('date')
+        if date_param:
+            try:
+                target_date = datetime.strptime(date_param, '%Y-%m-%d').date()
+            except ValueError:
+                return Response(
+                    {"error": "Invalid date format. Expected YYYY-MM-DD."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            target_date = timezone.now().date()
+
+        existing_closing = DailyClosing.objects.select_related('closed_by').filter(
+            business_date=target_date
+        ).first()
+
+        prior_closing = DailyClosing.objects.filter(
+            business_date__lt=target_date
+        ).order_by('-business_date').first()
+        suggested_opening_cash = (
+            prior_closing.actual_cash_counted if prior_closing else Decimal('0.00')
+        )
+
+        opening_cash_param = request.query_params.get('opening_cash')
+        if opening_cash_param is not None and opening_cash_param != '':
+            try:
+                opening_cash_val = Decimal(opening_cash_param)
+                if opening_cash_val < Decimal('0.00'):
+                    raise ValueError()
+            except Exception:
+                return Response(
+                    {"error": "opening_cash must be a valid non-negative decimal."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            opening_cash_val = suggested_opening_cash
+
+        metrics = compute_daily_closing_metrics(target_date)
+        expected_closing_cash = opening_cash_val + metrics['cash_sales'] - metrics['cash_expenses']
+
+        return Response({
+            "business_date": target_date.strftime('%Y-%m-%d'),
+            "is_closed": existing_closing is not None,
+            "closing_record": DailyClosingSerializer(existing_closing).data if existing_closing else None,
+            "suggested_opening_cash": f"{suggested_opening_cash:.2f}",
+            "live_metrics": {
+                "total_orders_delivered": metrics['total_orders_delivered'],
+                "pending_orders": metrics['pending_orders'],
+                "cancelled_orders": metrics['cancelled_orders'],
+                "cash_orders_count": metrics['cash_orders_count'],
+                "upi_orders_count": metrics['upi_orders_count'],
+                "unspecified_orders_count": metrics['unspecified_orders_count'],
+                "total_sales": f"{metrics['total_sales']:.2f}",
+                "total_cogs": f"{metrics['total_cogs']:.2f}",
+                "gross_profit": f"{metrics['gross_profit']:.2f}",
+                "cash_sales": f"{metrics['cash_sales']:.2f}",
+                "upi_sales": f"{metrics['upi_sales']:.2f}",
+                "unspecified_sales": f"{metrics['unspecified_sales']:.2f}",
+                "total_expenses": f"{metrics['total_expenses']:.2f}",
+                "cash_expenses": f"{metrics['cash_expenses']:.2f}",
+                "upi_expenses": f"{metrics['upi_expenses']:.2f}",
+                "unspecified_expenses": f"{metrics['unspecified_expenses']:.2f}",
+                "expected_closing_cash": f"{expected_closing_cash:.2f}",
+                "net_profit": f"{metrics['net_profit']:.2f}",
+            }
+        }, status=status.HTTP_200_OK)
+
+
+class DailyClosingListCreateView(views.APIView):
+    """
+    GET  /api/closings/ -> List all confirmed Daily Closing records.
+    POST /api/closings/ -> Validate, calculate server-side, and confirm a new Daily Closing.
+    Restricted to ADMIN role.
+    """
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        closings = DailyClosing.objects.select_related('closed_by').all()
+        serializer = DailyClosingSerializer(closings, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        create_serializer = DailyClosingCreateSerializer(
+            data=request.data,
+            context={'request': request}
+        )
+        create_serializer.is_valid(raise_exception=True)
+        closing = create_serializer.save()
+        return Response(DailyClosingSerializer(closing).data, status=status.HTTP_201_CREATED)
+

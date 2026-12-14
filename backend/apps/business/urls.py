@@ -9,6 +9,8 @@ from .views import (
     ExpenseDetailView,
     DailyReportView,
     SummaryReportView,
+    DailyClosingPreviewView,
+    DailyClosingListCreateView,
 )
 
 app_name = 'business'
@@ -30,4 +32,8 @@ urlpatterns = [
     # Financial Reports (Admin Only)
     path('reports/daily/', DailyReportView.as_view(), name='report_daily'),
     path('reports/summary/', SummaryReportView.as_view(), name='report_summary'),
+
+    # Daily Closing & Cash/UPI Tracking (Admin Only)
+    path('closings/summary/', DailyClosingPreviewView.as_view(), name='daily_closing_summary'),
+    path('closings/', DailyClosingListCreateView.as_view(), name='daily_closing_list_create'),
 ]

@@ -19,7 +19,9 @@ import {
   LayoutDashboard,
   Loader2,
   DollarSign,
-  RefreshCw
+  RefreshCw,
+  Menu,
+  X
 } from 'lucide-react'
 
 export default function StaffPos() {
@@ -27,6 +29,7 @@ export default function StaffPos() {
 
   // Navigation tab: 'pos' (Counter Cart), 'queue' (Live Order Queue), 'expenses' (Today's Expenses)
   const [activeTab, setActiveTab] = useState('pos')
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   // Menu Items State
   const [menuItems, setMenuItems] = useState([])
@@ -38,6 +41,7 @@ export default function StaffPos() {
   const [cart, setCart] = useState([])
   const [discount, setDiscount] = useState('')
   const [orderNotes, setOrderNotes] = useState('')
+  const [paymentMode, setPaymentMode] = useState('') // 'CASH', 'UPI', or '' (unspecified/pay later)
   const [isPlacingOrder, setIsPlacingOrder] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(null)
   const [orderError, setOrderError] = useState('')
@@ -45,6 +49,7 @@ export default function StaffPos() {
   // Orders Queue State
   const [orders, setOrders] = useState([])
   const [queueFilter, setQueueFilter] = useState('PENDING')
+  const [queuePaymentModes, setQueuePaymentModes] = useState({})
   const [isLoadingOrders, setIsLoadingOrders] = useState(false)
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
 
@@ -150,6 +155,7 @@ export default function StaffPos() {
     setCart([])
     setDiscount('')
     setOrderNotes('')
+    setPaymentMode('')
     setOrderError('')
   }
 
@@ -186,6 +192,7 @@ export default function StaffPos() {
         })),
         discount: discountAmount.toFixed(2),
         notes: orderNotes.trim(),
+        payment_mode: paymentMode || null,
       }
 
       const res = await api.post('/orders/', payload)
@@ -200,10 +207,19 @@ export default function StaffPos() {
   }
 
   // Handle Status Update (Mark Delivered or Cancelled)
-  const handleUpdateStatus = async (orderId, newStatus) => {
-    setUpdatingOrderId(orderId)
+  const handleUpdateStatus = async (order, newStatus) => {
+    setUpdatingOrderId(order.id)
     try {
-      await api.patch(`/orders/${orderId}/status/`, { status: newStatus })
+      const payload = { status: newStatus }
+      if (newStatus === 'DELIVERED') {
+        const chosenMode = queuePaymentModes[order.id] !== undefined
+          ? queuePaymentModes[order.id]
+          : order.payment_mode
+        if (chosenMode) {
+          payload.payment_mode = chosenMode
+        }
+      }
+      await api.patch(`/orders/${order.id}/status/`, payload)
       fetchOrders()
     } catch (err) {
       alert(`Could not update order status: ${err.message}`)
@@ -223,100 +239,172 @@ export default function StaffPos() {
   }, [orders, queueFilter])
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
+    <div className="min-h-dvh bg-slate-100 flex flex-col font-sans overflow-x-hidden">
       {/* Top Header */}
-      <header className="bg-white border-b border-slate-200 px-5 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center text-lg shadow-xs">
-            C
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 sm:py-3.5 sticky top-0 z-30 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-slate-950 text-amber-400 font-black flex items-center justify-center text-base sm:text-lg shadow-xs border border-amber-400/30 shrink-0">
+              C
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                CRUNZO POS Terminal
+              </h1>
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate">Live Counter Operations</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-base font-bold text-slate-800 leading-tight">
-              CRUNZO POS Terminal
-            </h1>
-            <p className="text-xs text-slate-500">Live Counter Operations</p>
-          </div>
-        </div>
 
-        {/* Tab Switcher */}
-        <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
-          <button
-            onClick={() => setActiveTab('pos')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'pos'
-                ? 'bg-white text-emerald-700 shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            Counter POS
-          </button>
-          <button
-            onClick={() => setActiveTab('queue')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 relative ${
-              activeTab === 'queue'
-                ? 'bg-white text-emerald-700 shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            Order Queue
-            {pendingOrdersCount > 0 && (
-              <span className="w-4.5 h-4.5 bg-amber-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold">
-                {pendingOrdersCount}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab('expenses')}
-            className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
-              activeTab === 'expenses'
-                ? 'bg-white text-emerald-700 shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Receipt className="w-3.5 h-3.5" />
-            Shift Expenses
-          </button>
-        </div>
-
-        {/* User Info & Actions */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsExpenseModalOpen(true)}
-            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <DollarSign className="w-3.5 h-3.5" />
-            Log Expense
-          </button>
-
-          {user?.is_admin && (
-            <Link
-              to="/admin"
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition"
+          {/* Desktop & Quick Mobile Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <button
+              onClick={() => setIsExpenseModalOpen(true)}
+              className="text-xs font-semibold px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 flex items-center gap-1.5 transition cursor-pointer"
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              Admin Portal
-            </Link>
-          )}
+              <DollarSign className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Expense</span>
+              <span className="hidden sm:inline">&nbsp;Entry</span>
+            </button>
 
-          <div className="text-right hidden sm:block">
-            <p className="text-xs font-bold text-slate-800">{user?.full_name || 'Staff'}</p>
-            <p className="text-[10px] text-slate-500">{user?.email}</p>
+            {user?.is_admin && (
+              <Link
+                to="/admin"
+                className="hidden md:flex text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 items-center gap-1.5 transition"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Admin Portal</span>
+              </Link>
+            )}
+
+            <div className="text-right hidden md:block">
+              <p className="text-xs font-bold text-slate-800">{user?.full_name || 'Staff'}</p>
+              <p className="text-[10px] text-slate-500">{user?.email}</p>
+            </div>
+
+            <button
+              onClick={logout}
+              className="hidden md:flex p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+              title="Log Out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+
+            {/* Mobile Hamburger Menu Button */}
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className="md:hidden p-2 rounded-lg bg-slate-950 text-amber-400 border border-slate-800 hover:bg-slate-800 transition cursor-pointer"
+              aria-label="Toggle navigation menu"
+            >
+              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
 
-          <button
-            onClick={logout}
-            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-            title="Log Out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+          {/* Tab Switcher - 3-col equal touch bar on mobile, compact on md+ */}
+          <div className="w-full md:w-auto order-last md:order-none grid grid-cols-3 md:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
+            <button
+              onClick={() => {
+                setActiveTab('pos')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'pos'
+                  ? 'bg-slate-950 text-amber-400 md:bg-white md:text-emerald-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              <span>POS</span>
+              <span className="hidden sm:inline">Counter</span>
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('queue')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 relative whitespace-nowrap ${
+                activeTab === 'queue'
+                  ? 'bg-slate-950 text-amber-400 md:bg-white md:text-emerald-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>Queue</span>
+              {pendingOrdersCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 bg-amber-500 text-slate-950 rounded-full flex items-center justify-center text-[10px] font-extrabold">
+                  {pendingOrdersCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('expenses')
+                setIsMobileMenuOpen(false)
+              }}
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                activeTab === 'expenses'
+                  ? 'bg-slate-950 text-amber-400 md:bg-white md:text-emerald-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Receipt className="w-3.5 h-3.5 shrink-0" />
+              <span>Expenses</span>
+            </button>
+          </div>
         </div>
+
+        {/* Mobile Navigation Drawer (<md) */}
+        {isMobileMenuOpen && (
+          <div className="md:hidden mt-3 pt-3 border-t border-slate-200 space-y-2.5 animate-in fade-in">
+            <div className="p-3 rounded-xl bg-slate-950 text-white flex items-center justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-amber-400 truncate">{user?.full_name || 'Staff'}</p>
+                <p className="text-[11px] text-slate-300 truncate">{user?.email}</p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                {user?.role || 'STAFF'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExpenseModalOpen(true)
+                  setIsMobileMenuOpen(false)
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 text-xs font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <DollarSign className="w-4 h-4" />
+                Log New Shop Expense
+              </button>
+
+              {user?.is_admin && (
+                <Link
+                  to="/admin"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold flex items-center gap-2"
+                >
+                  <LayoutDashboard className="w-4 h-4 text-slate-700" />
+                  Switch to Admin Portal
+                </Link>
+              )}
+
+              <button
+                type="button"
+                onClick={logout}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                Log Out
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Work Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-5">
+      <main className={`flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 ${activeTab === 'pos' && cart.length > 0 ? 'pb-24 lg:pb-5' : ''}`}>
         {/* ================= TAB 1: COUNTER POS ================= */}
         {activeTab === 'pos' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-full">
@@ -375,34 +463,35 @@ export default function StaffPos() {
                     <p className="text-xs text-slate-400 mt-1">Try a different category or search query.</p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
                     {filteredItems.map((item) => (
-                      <div
+                      <button
+                        type="button"
                         key={item.id}
                         onClick={() => addToCart(item)}
-                        className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+                        className="text-left min-w-0 min-h-[118px] bg-white rounded-xl border border-slate-200 p-3 sm:p-3.5 shadow-xs hover:border-emerald-500 active:scale-[0.98] active:border-slate-900 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
                       >
-                        <div>
-                          <div className="flex justify-between items-start mb-1.5">
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 uppercase tracking-wider">
+                        <div className="w-full min-w-0">
+                          <div className="flex justify-between items-start gap-1.5 mb-2">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 uppercase tracking-wider truncate max-w-[75px] sm:max-w-[90px]">
                               {item.category}
                             </span>
-                            <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                            <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full shrink-0">
                               ₹{item.selling_price}
                             </span>
                           </div>
-                          <h3 className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 group-hover:text-emerald-700 transition">
+                          <h3 className="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 group-hover:text-emerald-700 transition leading-snug">
                             {item.name}
                           </h3>
                         </div>
 
-                        <div className="pt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-100 mt-2">
-                          <span className="text-[11px]">Tap to add</span>
-                          <span className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition">
+                        <div className="pt-2.5 flex items-center justify-between text-xs text-slate-400 border-t border-slate-100 mt-2.5 w-full">
+                          <span className="text-[10px] sm:text-[11px]">Tap to add</span>
+                          <span className="w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-slate-950 text-amber-400 sm:bg-emerald-50 sm:text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition shrink-0">
                             <Plus className="w-3.5 h-3.5" />
                           </span>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -410,7 +499,7 @@ export default function StaffPos() {
             </div>
 
             {/* Right 4 Cols: Active Order Cart */}
-            <div className="lg:col-span-4 flex flex-col">
+            <div id="pos-active-cart" className="lg:col-span-4 flex flex-col scroll-mt-24">
               <div className="bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col h-full overflow-hidden">
                 {/* Cart Header */}
                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
@@ -421,7 +510,7 @@ export default function StaffPos() {
                   {cart.length > 0 && (
                     <button
                       onClick={clearCart}
-                      className="text-[11px] text-rose-600 hover:underline font-semibold cursor-pointer"
+                      className="text-xs text-rose-600 hover:underline font-semibold cursor-pointer py-1 px-2"
                     >
                       Clear All
                     </button>
@@ -461,42 +550,48 @@ export default function StaffPos() {
                     cart.map((item) => (
                       <div
                         key={item.id}
-                        className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs"
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
-                        <div className="flex-1 pr-2">
+                        <div className="flex-1 min-w-[140px]">
                           <p className="font-bold text-slate-800 leading-snug">{item.name}</p>
                           <p className="text-[11px] text-slate-500">₹{item.selling_price} each</p>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 ml-auto">
                           <button
+                            type="button"
                             onClick={() => updateQuantity(item.id, -1)}
-                            className="w-6 h-6 rounded-md bg-white border border-slate-300 text-slate-700 flex items-center justify-center hover:bg-slate-100 transition cursor-pointer"
+                            className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg sm:rounded-md bg-white border border-slate-300 text-slate-700 flex items-center justify-center hover:bg-slate-100 active:bg-slate-200 transition cursor-pointer"
+                            aria-label="Decrease quantity"
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                           </button>
 
-                          <span className="w-6 text-center font-bold text-slate-800 text-xs">
+                          <span className="w-7 text-center font-bold text-slate-800 text-xs">
                             {item.quantity}
                           </span>
 
                           <button
+                            type="button"
                             onClick={() => updateQuantity(item.id, 1)}
-                            className="w-6 h-6 rounded-md bg-white border border-slate-300 text-slate-700 flex items-center justify-center hover:bg-slate-100 transition cursor-pointer"
+                            className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg sm:rounded-md bg-white border border-slate-300 text-slate-700 flex items-center justify-center hover:bg-slate-100 active:bg-slate-200 transition cursor-pointer"
+                            aria-label="Increase quantity"
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                           </button>
 
-                          <span className="w-16 text-right font-bold text-slate-800">
+                          <span className="min-w-[60px] text-right font-bold text-slate-800">
                             ₹{(parseFloat(item.selling_price) * item.quantity).toFixed(2)}
                           </span>
 
                           <button
+                            type="button"
                             onClick={() => removeFromCart(item.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 ml-1 transition cursor-pointer"
+                            className="p-2 sm:p-1 text-slate-400 hover:text-rose-600 ml-0.5 transition cursor-pointer"
                             title="Remove"
+                            aria-label="Remove item"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -536,6 +631,48 @@ export default function StaffPos() {
                       </div>
                     </div>
 
+                    {/* Payment Mode Selection */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase">
+                          Payment Mode (Optional at Counter)
+                        </label>
+                        {paymentMode && (
+                          <button
+                            type="button"
+                            onClick={() => setPaymentMode('')}
+                            className="text-[10px] text-slate-400 hover:text-slate-600 cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMode(paymentMode === 'CASH' ? '' : 'CASH')}
+                          className={`py-1.5 px-3 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                            paymentMode === 'CASH'
+                              ? 'bg-slate-900 text-amber-400 border-slate-900 shadow-xs'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          Cash
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMode(paymentMode === 'UPI' ? '' : 'UPI')}
+                          className={`py-1.5 px-3 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                            paymentMode === 'UPI'
+                              ? 'bg-slate-900 text-amber-400 border-slate-900 shadow-xs'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          UPI
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="space-y-1.5 pt-1 text-xs text-slate-600">
                       <div className="flex justify-between">
                         <span>Items Subtotal:</span>
@@ -556,7 +693,7 @@ export default function StaffPos() {
                     <button
                       onClick={handlePlaceOrder}
                       disabled={isPlacingOrder}
-                      className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-xs transition disabled:opacity-50 cursor-pointer"
+                      className="w-full py-3 sm:py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-xs transition disabled:opacity-50 cursor-pointer"
                     >
                       {isPlacingOrder ? (
                         <>
@@ -571,6 +708,30 @@ export default function StaffPos() {
                 )}
               </div>
             </div>
+
+            {/* Mobile Floating Cart Action Bar (<lg screens) */}
+            {cart.length > 0 && (
+              <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg flex items-center justify-between text-white">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    {cart.reduce((sum, item) => sum + item.quantity, 0)} items in cart
+                  </span>
+                  <span className="text-base font-extrabold text-amber-400">
+                    ₹{finalTotal.toFixed(2)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document.getElementById('pos-active-cart')?.scrollIntoView({ behavior: 'smooth' })
+                  }}
+                  className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  View Cart &amp; Checkout
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -583,12 +744,12 @@ export default function StaffPos() {
                 <p className="text-xs text-slate-500">Track and update active counter orders</p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1 scrollbar-none w-full sm:w-auto">
                 {['PENDING', 'DELIVERED', 'CANCELLED', 'ALL'].map((st) => (
                   <button
                     key={st}
                     onClick={() => setQueueFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                       queueFilter === st
                         ? 'bg-slate-800 text-white'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -601,7 +762,7 @@ export default function StaffPos() {
                 <button
                   onClick={fetchOrders}
                   disabled={isLoadingOrders}
-                  className="p-1.5 text-slate-500 hover:text-slate-800 border border-slate-300 rounded-lg hover:bg-slate-50 transition cursor-pointer ml-1"
+                  className="p-1.5 text-slate-500 hover:text-slate-800 border border-slate-300 rounded-lg hover:bg-slate-50 transition cursor-pointer ml-1 shrink-0"
                   title="Refresh Queue"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingOrders ? 'animate-spin' : ''}`} />
@@ -649,17 +810,30 @@ export default function StaffPos() {
                             </p>
                           </div>
 
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              isPending
-                                ? 'bg-amber-100 text-amber-800'
-                                : isDelivered
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {order.status}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {order.payment_mode && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  order.payment_mode === 'CASH'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                                }`}
+                              >
+                                {order.payment_mode_display || order.payment_mode}
+                              </span>
+                            )}
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                isPending
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : isDelivered
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {order.status}
+                            </span>
+                          </div>
                         </div>
 
                         {order.notes && (
@@ -679,28 +853,64 @@ export default function StaffPos() {
                             </div>
                           ))}
                         </div>
+
+                        {/* Payment Mode Picker for Pending Orders */}
+                        {isPending && (() => {
+                          const currentChosen =
+                            queuePaymentModes[order.id] !== undefined
+                              ? queuePaymentModes[order.id]
+                              : (order.payment_mode || '')
+                          return (
+                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold uppercase text-slate-500">
+                                Payment:
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {['CASH', 'UPI'].map((mode) => (
+                                  <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() =>
+                                      setQueuePaymentModes((prev) => ({
+                                        ...prev,
+                                        [order.id]: currentChosen === mode ? '' : mode,
+                                      }))
+                                    }
+                                    className={`px-3 py-1.5 sm:px-2.5 sm:py-0.5 rounded-lg sm:rounded-md text-[11px] sm:text-[10px] font-bold border transition cursor-pointer ${
+                                      currentChosen === mode
+                                        ? 'bg-slate-900 text-amber-400 border-slate-900'
+                                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {mode === 'CASH' ? 'Cash' : 'UPI'}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )
+                        })()}
                       </div>
 
                       {/* Footer & Actions */}
-                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                      <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-[10px] text-slate-400">Total Charged</p>
                           <p className="text-sm font-extrabold text-slate-800">₹{order.total_amount}</p>
                         </div>
 
                         {isPending && (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2">
                             <button
-                              onClick={() => handleUpdateStatus(order.id, 'CANCELLED')}
+                              onClick={() => handleUpdateStatus(order, 'CANCELLED')}
                               disabled={updatingOrderId === order.id}
-                              className="px-2.5 py-1 text-xs font-semibold text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 transition cursor-pointer disabled:opacity-50"
+                              className="px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-semibold text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 transition cursor-pointer disabled:opacity-50"
                             >
                               Cancel
                             </button>
                             <button
-                              onClick={() => handleUpdateStatus(order.id, 'DELIVERED')}
+                              onClick={() => handleUpdateStatus(order, 'DELIVERED')}
                               disabled={updatingOrderId === order.id}
-                              className="px-3 py-1 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-xs transition cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                              className="px-3.5 py-2 sm:px-3 sm:py-1 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-xs transition cursor-pointer flex items-center gap-1 disabled:opacity-50"
                             >
                               {updatingOrderId === order.id ? (
                                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -735,7 +945,7 @@ export default function StaffPos() {
         {/* ================= TAB 3: SHIFT EXPENSES ================= */}
         {activeTab === 'expenses' && (
           <div className="space-y-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex justify-between items-center">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
                 <h2 className="font-bold text-slate-800 text-sm">Today&apos;s Operational Expenses</h2>
                 <p className="text-xs text-slate-500">Record shop supply purchases and cash outflows</p>
@@ -743,7 +953,7 @@ export default function StaffPos() {
 
               <button
                 onClick={() => setIsExpenseModalOpen(true)}
-                className="px-3.5 py-2 text-xs font-bold bg-purple-600 text-white rounded-xl hover:bg-purple-700 shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 sm:py-2 text-xs font-bold bg-purple-600 text-white rounded-xl hover:bg-purple-700 shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Log New Expense
               </button>
@@ -761,45 +971,104 @@ export default function StaffPos() {
                 <p className="text-xs text-slate-400 mt-1">Click &ldquo;Log New Expense&rdquo; to record shop purchases.</p>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-                <table className="w-full text-left text-xs text-slate-600">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 uppercase font-bold text-[10px]">
-                    <tr>
-                      <th className="px-4 py-3">Expense Title</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3">Recorded By</th>
-                      <th className="px-4 py-3">Notes</th>
-                      <th className="px-4 py-3 text-right">Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {todayExpenses.map((exp) => (
-                      <tr key={exp.id} className="hover:bg-slate-50/80 transition">
-                        <td className="px-4 py-3 font-semibold text-slate-800">{exp.title}</td>
-                        <td className="px-4 py-3">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                            {exp.category_display || exp.category}
+              <>
+                {/* Mobile Card List (<md) */}
+                <div className="md:hidden space-y-2.5">
+                  {todayExpenses.map((exp) => (
+                    <div key={exp.id} className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 text-sm leading-snug">{exp.title}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">by {exp.recorded_by_name}</p>
+                        </div>
+                        <span className="font-extrabold text-slate-900 text-sm shrink-0">₹{exp.amount}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                          {exp.category_display || exp.category}
+                        </span>
+                        {exp.payment_mode && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              exp.payment_mode === 'CASH'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-blue-50 text-blue-800 border-blue-200'
+                            }`}
+                          >
+                            {exp.payment_mode_display || exp.payment_mode}
                           </span>
-                        </td>
-                        <td className="px-4 py-3">{exp.recorded_by_name}</td>
-                        <td className="px-4 py-3 text-slate-400">{exp.notes || '-'}</td>
-                        <td className="px-4 py-3 text-right font-bold text-slate-900">₹{exp.amount}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-800 text-xs">
-                    <tr>
-                      <td colSpan="4" className="px-4 py-3">Today&apos;s Total Operational Outflow:</td>
-                      <td className="px-4 py-3 text-right text-purple-700 text-sm">
-                        ₹
-                        {todayExpenses
-                          .reduce((sum, e) => sum + parseFloat(e.amount), 0)
-                          .toFixed(2)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                        )}
+                      </div>
+                      {exp.notes && <p className="text-xs text-slate-500 italic">{exp.notes}</p>}
+                    </div>
+                  ))}
+                  <div className="bg-slate-950 text-white rounded-xl p-3.5 flex justify-between items-center text-xs font-bold">
+                    <span className="text-slate-300">Today&apos;s Total Outflow:</span>
+                    <span className="text-amber-400 text-sm font-black">
+                      ₹{todayExpenses.reduce((sum, e) => sum + parseFloat(e.amount), 0).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Desktop Table (md+) */}
+                <div className="hidden md:block bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full text-left text-xs text-slate-600 min-w-[550px]">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 uppercase font-bold text-[10px]">
+                        <tr>
+                          <th className="px-4 py-3">Expense Title</th>
+                          <th className="px-4 py-3">Category</th>
+                          <th className="px-4 py-3">Mode</th>
+                          <th className="px-4 py-3">Recorded By</th>
+                          <th className="px-4 py-3">Notes</th>
+                          <th className="px-4 py-3 text-right">Amount (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {todayExpenses.map((exp) => (
+                          <tr key={exp.id} className="hover:bg-slate-50/80 transition">
+                            <td className="px-4 py-3 font-semibold text-slate-800">{exp.title}</td>
+                            <td className="px-4 py-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                {exp.category_display || exp.category}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              {exp.payment_mode ? (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    exp.payment_mode === 'CASH'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                      : 'bg-blue-50 text-blue-800 border-blue-200'
+                                  }`}
+                                >
+                                  {exp.payment_mode_display || exp.payment_mode}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">{exp.recorded_by_name}</td>
+                            <td className="px-4 py-3 text-slate-400">{exp.notes || '-'}</td>
+                            <td className="px-4 py-3 text-right font-bold text-slate-900">₹{exp.amount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-800 text-xs">
+                        <tr>
+                          <td colSpan="5" className="px-4 py-3">Today&apos;s Total Operational Outflow:</td>
+                          <td className="px-4 py-3 text-right text-purple-700 text-sm">
+                            ₹
+                            {todayExpenses
+                              .reduce((sum, e) => sum + parseFloat(e.amount), 0)
+                              .toFixed(2)}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}

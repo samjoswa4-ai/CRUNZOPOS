@@ -4,6 +4,15 @@ from django.utils import timezone
 from decimal import Decimal
 
 
+class PaymentMode(models.TextChoices):
+    """
+    Supported payment modes for counter orders and shop expenses.
+    Left nullable on existing records so historical data is never misclassified.
+    """
+    CASH = 'CASH', 'Cash'
+    UPI = 'UPI', 'UPI'
+
+
 class MenuItem(models.Model):
     """
     Represents food and beverage items sold in the shop.
@@ -73,6 +82,15 @@ class Order(models.Model):
         default=Status.PENDING,
         db_index=True,
         verbose_name="Order Status"
+    )
+    payment_mode = models.CharField(
+        max_length=10,
+        choices=PaymentMode.choices,
+        null=True,
+        blank=True,
+        default=None,
+        db_index=True,
+        verbose_name="Payment Mode"
     )
     notes = models.TextField(
         blank=True,
@@ -198,6 +216,15 @@ class Expense(models.Model):
         decimal_places=2,
         verbose_name="Amount (₹)"
     )
+    payment_mode = models.CharField(
+        max_length=10,
+        choices=PaymentMode.choices,
+        null=True,
+        blank=True,
+        default=None,
+        db_index=True,
+        verbose_name="Payment Mode"
+    )
     date = models.DateField(default=timezone.now, db_index=True, verbose_name="Expense Date")
     notes = models.TextField(blank=True, default='', verbose_name="Notes / Reference")
     recorded_by = models.ForeignKey(
@@ -218,3 +245,128 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.title} - ₹{self.amount} ({self.date})"
+
+
+class DailyClosing(models.Model):
+    """
+    Immutable confirmed Daily Closing & Cash/UPI Reconciliation record for a business date.
+    Unique on business_date to prevent duplicate closings or silent overwrites.
+    """
+    business_date = models.DateField(
+        unique=True,
+        db_index=True,
+        verbose_name="Business Date"
+    )
+    opening_cash = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Opening Cash Balance (₹)"
+    )
+    total_orders_delivered = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Total Orders Delivered"
+    )
+    total_sales = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Total Delivered Sales (₹)"
+    )
+    total_cogs = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Total COGS (₹)"
+    )
+    cash_sales = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Cash Sales (₹)"
+    )
+    upi_sales = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="UPI Sales (₹)"
+    )
+    unspecified_sales = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Unspecified Payment Sales (₹)"
+    )
+    total_expenses = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Total Expenses (₹)"
+    )
+    cash_expenses = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Cash Expenses (₹)"
+    )
+    upi_expenses = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="UPI Expenses (₹)"
+    )
+    expected_closing_cash = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Expected Closing Cash (₹)"
+    )
+    actual_cash_counted = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Actual Cash Counted (₹)"
+    )
+    cash_difference = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Cash Difference (₹)"
+    )
+    actual_upi_received = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Actual UPI Received (₹)"
+    )
+    upi_difference = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="UPI Difference (₹)"
+    )
+    net_profit = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        verbose_name="Net Profit (₹)"
+    )
+    notes = models.TextField(blank=True, default='', verbose_name="Closing Notes")
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="daily_closings",
+        verbose_name="Confirmed By"
+    )
+    confirmed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Daily Closing"
+        verbose_name_plural = "Daily Closings"
+        ordering = ["-business_date"]
+
+    def __str__(self):
+        return f"Closing {self.business_date} - Sales ₹{self.total_sales} | Net Profit ₹{self.net_profit}"
+

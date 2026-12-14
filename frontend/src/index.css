@@ -4,12 +4,47 @@
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+  -webkit-tap-highlight-color: transparent;
 }
 
+html,
 body {
   margin: 0;
+  padding: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
   background-color: #f8fafc;
   color: #0f172a;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Improve touch responsiveness on mobile browsers (Android Chrome & iOS Safari) */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/* Hide scrollbars cleanly on horizontal pill filters */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Prevent iOS Safari automatic viewport zoom when focusing inputs < 16px on mobile */
+@media (max-width: 639px) {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }

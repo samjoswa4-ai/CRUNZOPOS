@@ -37,7 +37,7 @@ export function AuthProvider({ children }) {
           setUser(response.data)
           setToken(localStorage.getItem('crunzo_access_token'))
         }
-      } catch (err) {
+      } catch {
         // If profile fetch fails completely, clear invalid session
         if (isMounted) {
           logout()

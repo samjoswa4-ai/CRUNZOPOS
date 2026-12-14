@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
-import { X, Utensils, DollarSign, Tag, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import { X, Utensils, AlertCircle, Loader2 } from 'lucide-react'
 
 const COMMON_CATEGORIES = ['Burgers', 'Sides', 'Beverages', 'Desserts', 'Snacks', 'Combos']
 
@@ -87,9 +87,9 @@ export default function MenuModal({ isOpen, onClose, onSuccess, initialItem = nu
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[92dvh] flex flex-col">
+        <div className="px-5 sm:px-6 py-3.5 sm:py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
               <Utensils className="w-4 h-4" />
@@ -103,13 +103,14 @@ export default function MenuModal({ isOpen, onClose, onSuccess, initialItem = nu
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+            className="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 overflow-y-auto flex-1">
           {error && (
             <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -131,13 +132,13 @@ export default function MenuModal({ isOpen, onClose, onSuccess, initialItem = nu
 
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-700">Category</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {COMMON_CATEGORIES.map((cat) => (
                 <button
                   type="button"
                   key={cat}
                   onClick={() => setCategory(cat)}
-                  className={`py-1.5 px-2.5 rounded-lg text-xs font-medium border text-center transition cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-lg text-xs font-medium border text-center transition cursor-pointer truncate ${
                     category === cat
                       ? 'bg-blue-50 border-blue-600 text-blue-700 font-semibold'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -159,7 +160,7 @@ export default function MenuModal({ isOpen, onClose, onSuccess, initialItem = nu
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Selling Price (₹)</label>
               <div className="relative">
@@ -216,19 +217,19 @@ export default function MenuModal({ isOpen, onClose, onSuccess, initialItem = nu
             </label>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100">
+          <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+              className="px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-600 bg-slate-100 sm:bg-transparent hover:bg-slate-200 sm:hover:bg-slate-100 rounded-xl sm:rounded-lg transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2.5 sm:py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

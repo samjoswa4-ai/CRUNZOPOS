@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 from rest_framework import status
 from decimal import Decimal
 
-from .models import MenuItem, Order, OrderItem, Expense
+from .models import MenuItem, Order, OrderItem, Expense, DailyClosing
 
 User = get_user_model()
 
@@ -251,3 +251,152 @@ class BusinessDomainAPITests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn('summary', res.data)
         self.assertIn('timeline', res.data)
+
+    # 6. Payment Mode Tracking & Daily Closing Reconciliation
+    def test_payment_mode_tracking_preserves_unspecified_orders(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.staff_token}')
+
+        # Order 1: Created without payment_mode (legacy / unspecified) -> must remain None
+        res_legacy = self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.coffee.id, 'quantity': 1}]
+        }, format='json')
+        self.assertEqual(res_legacy.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(res_legacy.data['payment_mode'])
+        self.client.patch(f"/api/orders/{res_legacy.data['id']}/status/", {'status': 'DELIVERED'})
+
+        # Order 2: Placed as CASH
+        res_cash = self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.burger.id, 'quantity': 1}],
+            'payment_mode': 'CASH'
+        }, format='json')
+        self.assertEqual(res_cash.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res_cash.data['payment_mode'], 'CASH')
+        self.client.patch(f"/api/orders/{res_cash.data['id']}/status/", {'status': 'DELIVERED'})
+
+        # Order 3: Placed without payment_mode, recorded as UPI when marked DELIVERED
+        res_upi = self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.burger.id, 'quantity': 2}]
+        }, format='json')
+        self.assertEqual(res_upi.status_code, status.HTTP_201_CREATED)
+        deliver_upi = self.client.patch(
+            f"/api/orders/{res_upi.data['id']}/status/",
+            {'status': 'DELIVERED', 'payment_mode': 'UPI'},
+            format='json'
+        )
+        self.assertEqual(deliver_upi.status_code, status.HTTP_200_OK)
+        self.assertEqual(deliver_upi.data['payment_mode'], 'UPI')
+
+        # Verify summary counts Cash, UPI, and Unspecified separately without misclassifying
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.admin_token}')
+        today_str = timezone.now().strftime('%Y-%m-%d')
+        summary_res = self.client.get(f'/api/closings/summary/?date={today_str}')
+        self.assertEqual(summary_res.status_code, status.HTTP_200_OK)
+        metrics = summary_res.data['live_metrics']
+
+        # Coffee=80 (None), Burger=150 (CASH), 2x Burger=300 (UPI) => Total=530
+        self.assertEqual(metrics['total_orders_delivered'], 3)
+        self.assertEqual(metrics['total_sales'], '530.00')
+        self.assertEqual(metrics['cash_sales'], '150.00')
+        self.assertEqual(metrics['upi_sales'], '300.00')
+        self.assertEqual(metrics['unspecified_sales'], '80.00')
+
+    def test_daily_closing_calculations_permissions_and_duplicate_prevention(self):
+        today_str = timezone.now().strftime('%Y-%m-%d')
+
+        # Staff creates Cash order (₹300, cost ₹160), UPI order (₹160, cost ₹60), and Pending Cash order (₹80)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.staff_token}')
+        o_cash = self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.burger.id, 'quantity': 2}],
+            'payment_mode': 'CASH'
+        }, format='json')
+        self.client.patch(f"/api/orders/{o_cash.data['id']}/status/", {'status': 'DELIVERED'})
+
+        o_upi = self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.coffee.id, 'quantity': 2}],
+            'payment_mode': 'UPI'
+        }, format='json')
+        self.client.patch(f"/api/orders/{o_upi.data['id']}/status/", {'status': 'DELIVERED'})
+
+        # Pending order must NOT be included in sales
+        self.client.post('/api/orders/', {
+            'items': [{'menu_item_id': self.coffee.id, 'quantity': 1}],
+            'payment_mode': 'CASH'
+        }, format='json')
+
+        # Cash expense ₹50 + UPI expense ₹40 => Total expenses = ₹90, Cash expenses = ₹50
+        self.client.post('/api/expenses/', {
+            'title': 'Ice & Bags',
+            'category': 'OTHER',
+            'amount': '50.00',
+            'payment_mode': 'CASH',
+            'date': today_str
+        }, format='json')
+        self.client.post('/api/expenses/', {
+            'title': 'Electricity Recharge',
+            'category': 'UTILITIES',
+            'amount': '40.00',
+            'payment_mode': 'UPI',
+            'date': today_str
+        }, format='json')
+
+        # Staff forbidden from accessing Daily Closing endpoints
+        self.assertEqual(self.client.get('/api/closings/summary/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get('/api/closings/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post('/api/closings/', {}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin previews closing with opening_cash = 500.00
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.admin_token}')
+        prev_res = self.client.get(f'/api/closings/summary/?date={today_str}&opening_cash=500.00')
+        self.assertEqual(prev_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(prev_res.data['is_closed'])
+        lm = prev_res.data['live_metrics']
+
+        # Expected Closing Cash = 500 + 300 - 50 = 750.00
+        # Net Profit = (460 - 220) - 90 = 150.00
+        self.assertEqual(lm['total_sales'], '460.00')
+        self.assertEqual(lm['cash_sales'], '300.00')
+        self.assertEqual(lm['upi_sales'], '160.00')
+        self.assertEqual(lm['total_expenses'], '90.00')
+        self.assertEqual(lm['cash_expenses'], '50.00')
+        self.assertEqual(lm['expected_closing_cash'], '750.00')
+        self.assertEqual(lm['net_profit'], '150.00')
+
+        # Admin confirms Daily Closing (counted cash = 740 -> -10 shortage; actual UPI = 165 -> +5 excess)
+        confirm_res = self.client.post('/api/closings/', {
+            'business_date': today_str,
+            'opening_cash': '500.00',
+            'actual_cash_counted': '740.00',
+            'actual_upi_received': '165.00',
+            'notes': 'Shortage of 10 in drawer, 5 extra UPI tip'
+        }, format='json')
+        self.assertEqual(confirm_res.status_code, status.HTTP_201_CREATED)
+        data = confirm_res.data
+        self.assertEqual(data['total_orders_delivered'], 2)
+        self.assertEqual(data['total_sales'], '460.00')
+        self.assertEqual(data['cash_sales'], '300.00')
+        self.assertEqual(data['upi_sales'], '160.00')
+        self.assertEqual(data['total_expenses'], '90.00')
+        self.assertEqual(data['cash_expenses'], '50.00')
+        self.assertEqual(data['expected_closing_cash'], '750.00')
+        self.assertEqual(data['actual_cash_counted'], '740.00')
+        self.assertEqual(data['cash_difference'], '-10.00')
+        self.assertEqual(data['actual_upi_received'], '165.00')
+        self.assertEqual(data['upi_difference'], '5.00')
+        self.assertEqual(data['net_profit'], '150.00')
+
+        # Duplicate closing for the same business date MUST fail and NOT overwrite
+        dup_res = self.client.post('/api/closings/', {
+            'business_date': today_str,
+            'opening_cash': '0.00',
+            'actual_cash_counted': '0.00',
+            'actual_upi_received': '0.00',
+        }, format='json')
+        self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(DailyClosing.objects.filter(business_date=today_str).count(), 1)
+        self.assertEqual(DailyClosing.objects.get(business_date=today_str).actual_cash_counted, Decimal('740.00'))
+
+        # List closings returns the confirmed record
+        list_res = self.client.get('/api/closings/')
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+
